@@ -156,6 +156,30 @@
   .setinfo { background: var(--chip); color: var(--accent); border-radius: 8px; padding: 8px 10px; font-size: 14px; margin-bottom: 8px; }
   .btns { display: flex; gap: 8px; flex-wrap: wrap; }
   #ibList table { margin-top: 12px; }
+  /* kg / lbs 토글 */
+  .seg { display: inline-flex; margin-top: 6px; border: 1px solid var(--accent); border-radius: 6px; overflow: hidden; }
+  .seg button { background: transparent; color: var(--accent); border-radius: 0; padding: 4px 12px; font-size: 13px; }
+  .seg button.on { background: var(--accent); color: #fff; }
+  /* 종목 고르기: 부위 탭 + 그 부위 종목만 */
+  .cat-tabs { display: flex; gap: 6px; overflow-x: auto; margin: 0 0 8px; padding-bottom: 2px; -webkit-overflow-scrolling: touch; }
+  .cat-tabs button { flex: 0 0 auto; background: transparent; color: var(--sub); border: 1px solid var(--line); border-radius: 14px; padding: 4px 12px; font-size: 13px; }
+  .cat-tabs button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.chip.on { background: var(--accent); color: #fff; }
+  button.chip.sug { background: transparent; border: 1px dashed var(--line); color: var(--sub); }
+  /* 입력칸 바로 위에 보이는 지금 종목의 세트 목록 */
+  .cur-sets { border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; margin-bottom: 8px; }
+  .cur-sets:empty { display: none; }
+  .cur-sets .sub-row { padding-left: 0; }
+  .cur-sets .sub-row:first-child { border-top: none; }
+  .set-main { flex: 1 1 auto; min-width: 0; }
+  .sub-row:not(.edit) { flex-wrap: nowrap; }
+  .sub-row:not(.edit) > span:last-child { flex: 0 0 auto; white-space: nowrap; }
+  .ex-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 8px 0; border-top: 1px dashed var(--line); }
+  .ex-row .nm { flex: 1 1 150px; min-width: 0; }
+  .ex-row select { width: auto; flex: 0 0 auto; padding: 6px; }
+  .orig { display: block; font-size: 12px; color: var(--sub); margin-top: 2px; }
+  summary { cursor: pointer; }
+  summary h2 { display: inline; }
   .big3 { display: grid; grid-template-columns: 20px 1fr 1fr 52px 64px; gap: 6px 8px; align-items: center; }
   /* 제목·입력·결과를 모두 칸 가운데에 맞춰 세로줄이 똑바로 보이게 */
   .big3 label, .big3 input, .b3-est { margin: 0; text-align: center; }
@@ -226,15 +250,18 @@
     <div class="row">
       <div>
         <label for="name">운동 종목</label>
-        <input type="text" id="name" list="nameList" placeholder="예: 벤치프레스">
+        <input type="text" id="name" list="nameList" placeholder="예: 벤치프레스 (줄임말도 OK: 덤숄프)">
       </div>
     </div>
+    <div class="cat-tabs" id="catTabs"></div>
     <div class="chips" id="nameChips"></div>
+    <div class="cur-sets" id="curSets"></div>
     <div class="setinfo" id="setInfo"></div>
     <div class="row">
       <div>
-        <label for="weight">무게(<span id="unitLabel">kg</span>)</label>
+        <label for="weight">무게</label>
         <input type="number" id="weight" min="0" step="0.5" inputmode="decimal" placeholder="60">
+        <span class="seg" id="unitSeg"><button type="button" data-u="kg">kg</button><button type="button" data-u="lb">lbs</button></span>
       </div>
       <div>
         <label for="reps">반복 횟수(rep)</label>
@@ -258,7 +285,9 @@
     </div>
     <p class="hint">· <b>세트 추가</b> = 쉬고 나서 한 다음 세트.<br>
       · <b>동일 세트 추가</b> = 쉬지 않고 바로 이어 한 백오프·드랍 세트(세트 번호가 늘지 않아요).<br>
-      날짜·부위·종목·무게·쉬는 시간은 남아 있어서 바뀐 것만 고치면 됩니다. 한 번 적은 종목은 종목 칸 아래 버튼으로 다시 고를 수 있어요.</p>
+      · 방금 한 세트들은 무게 칸 바로 위에 보여서, 잘못 적었으면 거기서 바로 <b>수정</b>·<b>삭제</b>할 수 있어요.<br>
+      · 종목은 부위 탭을 눌러 고르세요. 줄임말·띄어쓰기가 달라도 같은 종목이면 한 이름으로 합쳐 기록돼요 (예: 덤숄프 → 덤벨 숄더 프레스).<br>
+      · 종목을 고르면 그 종목을 지난번에 한 무게와 단위(kg/lbs)가 채워져요.</p>
   </div>
 
   <div class="card">
@@ -305,11 +334,6 @@
 
   <div class="card">
     <div class="tools">
-      <label for="unit" style="margin:0">단위:</label>
-      <select id="unit">
-        <option value="kg">kg</option>
-        <option value="lb">lb</option>
-      </select>
       <label for="filterDate" style="margin:0">날짜 보기:</label>
       <input type="date" id="filterDate">
       <button class="ghost" id="showAllBtn">전체 보기</button>
@@ -365,7 +389,15 @@
     </div>
     <div id="graph"></div>
     <div id="stats"></div>
-    <p class="hint">그래프는 날짜별 가장 무거운 무게입니다. 볼륨은 무게 × 횟수를 모두 더한 값이며, 맨몸 기록은 분석에서 빠집니다.</p>
+    <p class="hint">그래프는 날짜별 가장 무거운 무게입니다. 볼륨은 무게 × 횟수를 모두 더한 값이며, 맨몸 기록은 분석에서 빠집니다. 단위는 그 종목을 마지막에 적은 단위(kg/lbs)로 맞춰 보여요.</p>
+  </div>
+
+  <div class="card">
+    <details id="exManage">
+      <summary><h2>종목 정리</h2></summary>
+      <p class="hint">줄임말·띄어쓰기가 달라도 같은 종목이면 자동으로 합쳐져요. 자동으로 못 알아챈 건 여기서 <b>합치기</b>로 하나로 만들고, 부위가 틀리면 부위를 바꿔 주세요. 한 번 합친 이름은 다음에 그렇게 적어도 자동으로 합쳐져요.</p>
+      <div id="exManageList"></div>
+    </details>
   </div>
 
   <div id="list"></div>
@@ -379,8 +411,6 @@
   var KEY = 'workout_log_v1';
   var UNIT_KEY = 'workout_unit';
   var PARTS = ['Pull', 'Push', '가슴+삼두', '어깨', '팔', '등+이두', '상체', '하체', '홈 트레이닝'];
-  var DEFAULT_NAMES = ['벤치프레스', '인클라인 덤벨 프레스', '밀리터리 프레스', '사이드 레터럴 레이즈', '랫풀다운', '풀업',
-    '바벨 로우', '스쿼트', '레그프레스', '레그 컬', '레그 익스텐션', '데드리프트', '덤벨 컬', '트라이셉스 푸시다운'];
   var RESTS = [30, 60, 90, 120, 150, 180, 300];   // 쉬는 시간(초)
   var IB_KEY = 'workout_inbody_v1';
   var CARDIO_TYPES = ['걷기', '뛰기', '스텝밀', '수영', '사이클', '로잉', '줄넘기', '등산'];
@@ -390,6 +420,166 @@
   var filterDate = '';
   var openKeys = {};   // 펼쳐 둔 묶음 (화면에만 유지)
   var editId = null;   // 수정 중인 세트 id
+  var catSel = '최근';   // 종목 버튼에서 열어 둔 탭
+  var showSug = false;   // 그 탭의 기본 종목까지 펼쳤는지
+
+  // ===== 종목 이름 정리 =====
+  // 같은 종목을 다르게 적어도(줄임말·띄어쓰기·철자) 한 이름으로 합침
+  var ALIAS_KEY = 'workout_alias_v1';   // 직접 합친 이름: { 정규화한 이름: 합칠 이름 }
+  var EXCAT_KEY = 'workout_excat_v1';   // 직접 바꾼 부위: { 종목: 부위 }
+  var CATS = ['가슴', '등', '어깨', '하체', '팔', '코어', '기타'];
+  // 운동 부위 태그 → 처음 보여 줄 종목 탭
+  var PART_CAT = { 'Push': '가슴', 'Pull': '등', '가슴+삼두': '가슴', '어깨': '어깨', '팔': '팔', '등+이두': '등', '하체': '하체' };
+
+  // 띄어쓰기·기호를 빼고, 줄임말을 풀고, 같은 동작의 다른 이름을 하나로 (순서 중요)
+  var NAME_RULES = [
+    [/래터럴|레트럴|레터랄/g, '레터럴'],
+    [/푸쉬/g, '푸시'],
+    [/렛풀/g, '랫풀'],
+    [/쓰러스트|트러스트/g, '스러스트'],
+    [/턱걸이/g, '풀업'],
+    [/플랫/g, ''],
+    [/덤(?!벨)/g, '덤벨'],
+    [/^바(?=컬|로우|스쿼트)/, '바벨'],
+    [/인클(?!라인)/g, '인클라인'],
+    [/디클(?!라인)/g, '디클라인'],
+    [/숄프/g, '숄더프레스'],
+    [/밀프|오버헤드프레스|ohp/g, '밀리터리프레스'],
+    [/벤프/g, '벤치프레스'],
+    [/벤치(?!프레스|딥|로우)/g, '벤치프레스'],
+    [/사레레|사레/g, '사이드레터럴레이즈'],
+    [/랫풀(?!다운)/g, '랫풀다운'],
+    [/레익/g, '레그익스텐션'],
+    [/레컬/g, '레그컬'],
+    [/레프/g, '레그프레스'],
+    [/루데|rdl/g, '루마니안데드리프트'],
+    [/데드(?!리프트|행|버그)/g, '데드리프트'],
+    [/스쿼(?!트)/g, '스쿼트'],
+    [/인클라인덤벨/g, '덤벨인클라인'],
+    [/디클라인덤벨/g, '덤벨디클라인'],
+    [/인클라인스미스/g, '스미스인클라인'],
+    [/(스미스|바벨|덤벨)(인클라인|디클라인)?체스트프레스/g, '$1$2벤치프레스'],
+    [/덤벨(인클라인|디클라인)?벤치프레스/g, '덤벨$1프레스'],
+    [/^바벨((인클라인|디클라인)?벤치프레스)$/, '$1']
+  ];
+  function normKey(s) {
+    s = String(s || '').toLowerCase().replace(/[\s\-_.·,()\/]+/g, '');
+    NAME_RULES.forEach(function (r) { s = s.replace(r[0], r[1]); });
+    return s;
+  }
+
+  // 기본 종목: [이름, 부위, 다른 이름...]
+  var CATALOG = [
+    ['벤치프레스', '가슴'], ['인클라인 벤치프레스', '가슴'], ['디클라인 벤치프레스', '가슴'],
+    ['덤벨 프레스', '가슴'], ['인클라인 덤벨 프레스', '가슴'],
+    ['스미스 벤치프레스', '가슴'], ['스미스 인클라인 벤치프레스', '가슴', '스미스인클라인프레스'],
+    ['체스트 프레스', '가슴', '머신체스트프레스'], ['펙덱 플라이', '가슴', '펙덱', '버터플라이', '머신플라이'],
+    ['덤벨 플라이', '가슴'], ['케이블 크로스오버', '가슴', '케이블플라이'], ['딥스', '가슴'], ['푸시업', '가슴', '팔굽혀펴기'],
+    ['랫풀다운', '등'], ['풀업', '등'], ['친업', '등'],
+    ['바벨 로우', '등', '벤트오버로우', '벤트오버바벨로우'], ['덤벨 로우', '등', '원암덤벨로우', '원암로우'],
+    ['시티드 로우', '등', '시티드케이블로우', '케이블로우', '케이블시티드로우'], ['티바 로우', '등'],
+    ['데드리프트', '등', '컨벤셔널데드리프트', '바벨데드리프트'], ['스트레이트 암 풀다운', '등', '암풀다운'],
+    ['밀리터리 프레스', '어깨', '바벨숄더프레스'], ['덤벨 숄더 프레스', '어깨'], ['머신 숄더 프레스', '어깨'],
+    ['사이드 레터럴 레이즈', '어깨', '사이드레이즈', '레터럴레이즈', '덤벨사이드레터럴레이즈'],
+    ['리어 델트 플라이', '어깨', '리어델트', '리버스플라이', '리버스펙덱', '벤트오버레터럴레이즈'],
+    ['프론트 레이즈', '어깨'], ['페이스 풀', '어깨'], ['업라이트 로우', '어깨'], ['슈러그', '어깨'],
+    ['스쿼트', '하체', '백스쿼트', '바벨스쿼트'], ['스미스 스쿼트', '하체'], ['핵 스쿼트', '하체'],
+    ['레그프레스', '하체'], ['레그 익스텐션', '하체'], ['레그 컬', '하체', '라잉레그컬'],
+    ['루마니안 데드리프트', '하체'], ['런지', '하체'], ['불가리안 스플릿 스쿼트', '하체', '불가리안'],
+    ['힙 스러스트', '하체'], ['카프 레이즈', '하체'],
+    ['바벨 컬', '팔'], ['덤벨 컬', '팔'], ['해머 컬', '팔'], ['프리처 컬', '팔'],
+    ['트라이셉스 푸시다운', '팔', '푸시다운', '케이블푸시다운', '삼두푸시다운'],
+    ['오버헤드 익스텐션', '팔', '오버헤드트라이셉스익스텐션'], ['라잉 트라이셉스 익스텐션', '팔', '스컬크러셔'],
+    ['크런치', '코어'], ['레그 레이즈', '코어'], ['행잉 레그 레이즈', '코어'], ['플랭크', '코어']
+  ];
+  var CAT_BY_KEY = {};
+  CATALOG.forEach(function (c) {
+    [c[0]].concat(c.slice(2)).forEach(function (a) { CAT_BY_KEY[normKey(a)] = { name: c[0], cat: c[1] }; });
+  });
+  // 기본 종목에 없는 이름은 낱말로 부위를 짐작 (위에서부터 먼저 맞는 것)
+  var CAT_GUESS = [
+    ['하체', /스쿼트|레그(프레스|익스텐션|컬)|런지|카프|힙|불가리안|어브덕|어덕|루마니안|스텝업|하체/],
+    ['코어', /크런치|플랭크|레그레이즈|싯업|복근|롤아웃|트위스트|코어/],
+    ['어깨', /숄더|레터럴|사이드|레이즈|밀리터리|리어|리버스플라이|페이스풀|업라이트|슈러그|아놀드|어깨/],
+    ['가슴', /벤치|체스트|플라이|딥스|펙덱|크로스오버|푸시업|가슴/],
+    ['등', /로우|풀다운|풀업|친업|데드|풀오버|백익스텐션|등/],
+    ['팔', /컬|푸시다운|익스텐션|킥백|삼두|이두|트라이셉|바이셉|팔/]
+  ];
+
+  function loadObj(key) {
+    try { return JSON.parse(localStorage.getItem(key)) || {}; } catch (e) { return {}; }
+  }
+  function saveObj(key, o) {
+    try { localStorage.setItem(key, JSON.stringify(o)); } catch (e) {}
+  }
+
+  // 이름마다 가장 많이 쓴 표기 (같으면 나중 것)
+  function nameByKey() {
+    var cnt = {}, best = {};
+    loadEntries().forEach(function (e) {
+      var k = normKey(e.name);
+      if (!k) return;
+      var c = cnt[k] = cnt[k] || {};
+      c[e.name] = (c[e.name] || 0) + 1;
+      if (!best[k] || c[e.name] >= c[best[k]]) best[k] = e.name;
+    });
+    return best;
+  }
+
+  // 적은 이름 → 기록할 이름. 직접 합친 것 → 기본 종목 → 이미 적은 이름 순
+  function canon(raw, byKey) {
+    raw = String(raw || '').trim();
+    var k = normKey(raw);
+    if (!k) return raw;
+    var al = loadObj(ALIAS_KEY), hops = 0;
+    while (al[k] && hops++ < 5) {
+      if (al[k] === raw) return raw;
+      raw = al[k];
+      k = normKey(raw);
+    }
+    if (hops) return raw;
+    if (CAT_BY_KEY[k]) return CAT_BY_KEY[k].name;
+    return (byKey || nameByKey())[k] || raw;
+  }
+
+  function catOf(name, over) {
+    over = over || loadObj(EXCAT_KEY);
+    if (over[name]) return over[name];
+    var k = normKey(name);
+    if (CAT_BY_KEY[k]) return CAT_BY_KEY[k].cat;
+    for (var i = 0; i < CAT_GUESS.length; i++) if (CAT_GUESS[i][1].test(k)) return CAT_GUESS[i][0];
+    return '기타';
+  }
+
+  // from 종목의 기록을 모두 to로 옮기고, 다음부터 from으로 적어도 to로 기록되게
+  function mergeInto(from, to) {
+    var al = loadObj(ALIAS_KEY), kf = normKey(from), kt = normKey(to);
+    delete al[kt];
+    if (kf !== kt) al[kf] = to;
+    Object.keys(al).forEach(function (k) { if (al[k] === from) al[k] = to; });
+    saveObj(ALIAS_KEY, al);
+    var entries = loadEntries();
+    entries.forEach(function (e) {
+      if (e.name === from) { if (!e.orig) e.orig = from; e.name = to; }
+    });
+    saveEntries(entries);
+    if (canon(to) !== to) { al[kt] = to; saveObj(ALIAS_KEY, al); }
+    var over = loadObj(EXCAT_KEY);
+    if (over[from] && !over[to]) over[to] = over[from];
+    delete over[from];
+    saveObj(EXCAT_KEY, over);
+  }
+
+  // 예전 기록 정리: 이름을 합치고, 단위가 없는 기록엔 그때 쓰던 단위를 붙임. 여러 번 돌려도 같음
+  function migrate() {
+    var entries = loadEntries(), u = getUnit(), byKey = nameByKey(), changed = false;
+    entries.forEach(function (e) {
+      if (!e.unit) { e.unit = u; e.wv = hasW(e) ? conv(Number(e.weight), u) : ''; changed = true; }
+      var c = canon(e.name, byKey);
+      if (c && c !== e.name) { if (!e.orig) e.orig = e.name; e.name = c; changed = true; }
+    });
+    if (changed) saveEntries(entries);
+  }
 
   function loadEntries() {
     try {
@@ -432,6 +622,8 @@
       .filter(Boolean).join(' · ');
   }
 
+  // 무게 칸의 kg/lbs 토글 값. 세트마다 적은 단위(unit)와 적은 숫자(wv)를 같이 저장하고,
+  // weight는 분석용으로 늘 kg
   function getUnit() {
     try {
       return localStorage.getItem(UNIT_KEY) === 'lb' ? 'lb' : 'kg';
@@ -440,15 +632,22 @@
     }
   }
 
-  // 입력(화면 단위) → 저장(kg)
-  function toKg(v) {
-    var x = getUnit() === 'lb' ? v / LB_PER_KG : v;
+  function setUnit(u) {
+    try { localStorage.setItem(UNIT_KEY, u); } catch (e) {}
+    renderUnitSeg();
+  }
+
+  function uL(u) {
+    return u === 'lb' ? 'lbs' : 'kg';
+  }
+
+  function toKg(v, u) {
+    var x = u === 'lb' ? v / LB_PER_KG : v;
     return Math.round(x * 100) / 100;
   }
 
-  // 저장(kg) → 화면 단위
-  function fromKg(kg) {
-    var x = getUnit() === 'lb' ? kg * LB_PER_KG : kg;
+  function conv(kg, u) {
+    var x = u === 'lb' ? kg * LB_PER_KG : kg;
     return Math.round(x * 10) / 10;
   }
 
@@ -456,8 +655,13 @@
     return Number(e.weight) > 0;
   }
 
+  // 적었던 숫자 그대로
+  function wVal(e) {
+    return e.wv !== undefined && e.wv !== '' ? Number(e.wv) : conv(Number(e.weight), e.unit);
+  }
+
   function wText(e) {
-    return hasW(e) ? fromKg(Number(e.weight)) + getUnit() : '맨몸';
+    return hasW(e) ? wVal(e) + uL(e.unit) : '맨몸';
   }
 
   function rText(e) {
@@ -471,9 +675,51 @@
     return (m ? m + '분' : '') + (m && s ? ' ' : '') + (s ? s + '초' : '');
   }
 
-  function volText(kgSum) {
-    var v = getUnit() === 'lb' ? kgSum * LB_PER_KG : kgSum;
-    return Math.round(v).toLocaleString() + getUnit();
+  function volText(kgSum, u) {
+    var v = u === 'lb' ? kgSum * LB_PER_KG : kgSum;
+    return Math.round(v).toLocaleString() + uL(u);
+  }
+
+  // 세트 한 줄 (보기)
+  function viewRow(e, label) {
+    return '<div class="sub-row"><span class="idx">' + label + '</span>' +
+      '<span class="set-main"><b>' + esc(wText(e)) + '</b> × ' + esc(rText(e)) +
+        (restText(e.rest) ? '<span class="memo">휴식 ' + restText(e.rest) + '</span>' : '') +
+        (e.memo ? '<span class="memo">' + esc(e.memo) + '</span>' : '') + '</span>' +
+      '<span><button class="ghost small" data-act="edit" data-id="' + esc(e.id) + '">수정</button> ' +
+      '<button class="danger" data-act="del" data-id="' + esc(e.id) + '">삭제</button></span>' +
+    '</div>';
+  }
+
+  // 세트 한 줄 (수정). compact면 부위·종목 칸은 빼고 무게·횟수 위주로
+  function editRow(e, label, compact) {
+    var u = e.unit || getUnit();
+    return '<div class="sub-row edit"><span class="idx">' + label + '</span>' +
+      (compact ? '' :
+        '<input type="text" list="partList" data-f="part" value="' + esc(e.part || '') + '" placeholder="부위">' +
+        '<input type="text" list="nameList" data-f="name" value="' + esc(e.name) + '" placeholder="종목">') +
+      '<input type="number" step="0.5" min="0" inputmode="decimal" data-f="w" value="' + esc(hasW(e) ? wVal(e) : '') + '" placeholder="무게">' +
+      '<select data-f="u"><option value="kg"' + (u === 'kg' ? ' selected' : '') + '>kg</option>' +
+        '<option value="lb"' + (u === 'lb' ? ' selected' : '') + '>lbs</option></select>' +
+      '<input type="number" min="0" inputmode="numeric" data-f="r" value="' + esc(e.reps) + '" placeholder="횟수">' +
+      (e.drop ? '' : '<select data-f="rest">' + ['', 'none'].concat(RESTS).map(function (v) {
+        return '<option value="' + v + '"' + (String(e.rest || '') === String(v) ? ' selected' : '') + '>' +
+          (v === 'none' ? '휴식 데이터 없음' : v ? '휴식 ' + restText(v) : '휴식 없음') + '</option>';
+      }).join('') + '</select>') +
+      '<input type="text" data-f="memo" value="' + esc(e.memo || '') + '" placeholder="메모">' +
+      '<button data-act="save" data-id="' + esc(e.id) + '">저장</button>' +
+      '<button class="ghost small" data-act="cancel">취소</button>' +
+    '</div>';
+  }
+
+  // 세트 목록. 번호는 쉬고 한 세트만 셈 (동일 세트는 번호 없이)
+  function setRows(list, compact, labels) {
+    var no = 0;
+    return list.map(function (e) {
+      if (!e.drop) no++;
+      var label = labels ? labels[e.id] : e.drop ? '└ 동일' : no + '세트';
+      return editId === e.id ? editRow(e, label, compact) : viewRow(e, label);
+    }).join('');
   }
 
   function esc(s) {
@@ -524,10 +770,6 @@
   }
 
   function render() {
-    var unit = getUnit();
-    document.getElementById('unit').value = unit;
-    document.getElementById('unitLabel').textContent = unit;
-
     var entries = loadEntries();
     var shown = filterDate
       ? entries.filter(function (e) { return e.date === filterDate; })
@@ -571,9 +813,12 @@
           // 입력 순서대로, 연달아 한 같은 종목만 묶음 (팔굽→풀업→팔굽이면 팔굽이 두 칸)
           runs(byPart[part], function (e) { return e.name; }).forEach(function (ex) {
             html += '<div class="ex"><div class="ex-name">' + esc(ex[0].name) + '</div>';
+            // 세트 번호는 이 종목 묶음 전체 기준
+            var labels = {}, no = 0;
+            ex.forEach(function (e) { if (!e.drop) no++; labels[e.id] = e.drop ? '└ 동일' : no + '세트'; });
 
             // 연달아 한 같은 무게·횟수는 한 줄로 묶어서 세트 수만 표시
-            runs(ex, function (e) { return e.weight + '|' + e.reps + '|' + (e.drop ? 'd' : ''); }).forEach(function (g) {
+            runs(ex, function (e) { return wText(e) + '|' + e.reps + '|' + (e.drop ? 'd' : ''); }).forEach(function (g) {
               var f = g[0];
               var memo = g.map(function (e) { return e.memo; }).filter(Boolean)[0];
               var gkey = f.id;
@@ -588,33 +833,7 @@
                   (open ? '접기' : '세트 보기') + '</button>' +
               '</div>';
 
-              if (open) {
-                g.forEach(function (e, i) {
-                  if (editId === e.id) {
-                    var wv = hasW(e) ? fromKg(Number(e.weight)) : '';
-                    html += '<div class="sub-row edit"><span class="idx">' + (e.drop ? '동일' : (i + 1) + '세트') + '</span>' +
-                      '<input type="text" list="partList" id="ep-' + esc(e.id) + '" value="' + esc(e.part || '') + '" placeholder="부위">' +
-                      '<input type="text" list="nameList" id="en-' + esc(e.id) + '" value="' + esc(e.name) + '" placeholder="종목">' +
-                      '<input type="number" step="0.5" min="0" inputmode="decimal" id="ew-' + esc(e.id) + '" value="' + esc(wv) + '" placeholder="' + unit + '">' +
-                      '<input type="number" min="0" inputmode="numeric" id="er-' + esc(e.id) + '" value="' + esc(e.reps) + '" placeholder="횟수">' +
-                      '<select id="es-' + esc(e.id) + '">' + [''].concat(RESTS).map(function (v) {
-                        return '<option value="' + v + '"' + (String(e.rest || '') === String(v) ? ' selected' : '') + '>' + (v ? '휴식 ' + restText(v) : '휴식 없음') + '</option>';
-                      }).join('') + '</select>' +
-                      '<input type="text" id="em-' + esc(e.id) + '" value="' + esc(e.memo || '') + '" placeholder="메모">' +
-                      '<button data-act="save" data-id="' + esc(e.id) + '">저장</button>' +
-                      '<button class="ghost small" data-act="cancel">취소</button>' +
-                    '</div>';
-                  } else {
-                    html += '<div class="sub-row"><span class="idx">' + (e.drop ? '동일' : (i + 1) + '세트') + '</span>' +
-                      '<span>' + esc(wText(e)) + ' × ' + esc(rText(e)) +
-                        (restText(e.rest) ? '<span class="memo">휴식 ' + restText(e.rest) + '</span>' : '') +
-                        (e.memo ? '<span class="memo">' + esc(e.memo) + '</span>' : '') + '</span>' +
-                      '<span><button class="ghost small" data-act="edit" data-id="' + esc(e.id) + '">수정</button> ' +
-                      '<button class="danger" data-act="del" data-id="' + esc(e.id) + '">삭제</button></span>' +
-                    '</div>';
-                  }
-                });
-              }
+              if (open) html += setRows(g, false, labels);
             });
 
             html += '</div>';
@@ -656,7 +875,68 @@
     renderSetInfo();
     renderCalendar();
     renderAnalysis();
+    renderManage();
   }
+
+  // 종목 정리: 부위별로 내 종목을 보여 주고, 합치기·부위 바꾸기
+  function renderManage() {
+    var box = document.getElementById('exManageList');
+    var names = myNames(), over = loadObj(EXCAT_KEY), info = {};
+    if (!names.length) { box.innerHTML = '<p class="empty">아직 적은 종목이 없어요.</p>'; return; }
+    loadEntries().forEach(function (e) {
+      var x = info[e.name] = info[e.name] || { n: 0, o: {} };
+      if (!e.drop) x.n++;
+      if (e.orig && e.orig !== e.name) x.o[e.orig] = true;
+    });
+    var byCat = groupBy(names, function (n) { return catOf(n, over); });
+    var html = '';
+    CATS.forEach(function (c) {
+      if (!byCat[c]) return;
+      html += '<div class="part-title">' + c + '</div>';
+      byCat[c].forEach(function (n) {
+        var o = Object.keys(info[n].o);
+        html += '<div class="ex-row"><div class="nm"><b>' + esc(n) + '</b><span class="count">' + info[n].n + '세트</span>' +
+            (o.length ? '<span class="orig">합쳐진 이름: ' + esc(o.join(', ')) + '</span>' : '') + '</div>' +
+          '<select data-excat="' + esc(n) + '" aria-label="' + esc(n) + ' 부위">' + CATS.map(function (x) {
+            return '<option' + (x === c ? ' selected' : '') + '>' + x + '</option>';
+          }).join('') + '</select>' +
+          '<select data-merge="' + esc(n) + '" aria-label="' + esc(n) + ' 합치기"><option value="">합치기…</option>' +
+            CATS.filter(function (x) { return byCat[x]; }).map(function (x) {
+              var opts = byCat[x].filter(function (m) { return m !== n; });
+              return opts.length ? '<optgroup label="' + x + '">' + opts.map(function (m) {
+                return '<option value="' + esc(m) + '">→ ' + esc(m) + '</option>';
+              }).join('') + '</optgroup>' : '';
+            }).join('') +
+            '<option value="__rename">✏️ 이름 바꾸기…</option>' +
+          '</select></div>';
+      });
+    });
+    box.innerHTML = html;
+  }
+
+  document.getElementById('exManageList').addEventListener('change', function (ev) {
+    var t = ev.target;
+    var catFor = t.getAttribute('data-excat'), from = t.getAttribute('data-merge');
+    if (catFor) {
+      var over = loadObj(EXCAT_KEY);
+      over[catFor] = t.value;
+      saveObj(EXCAT_KEY, over);
+      render();
+    } else if (from && t.value) {
+      var to = t.value;
+      if (to === '__rename') {
+        to = (prompt('"' + from + '"의 새 이름', from) || '').trim();
+        if (!to || to === from) { t.value = ''; return; }
+      } else if (!confirm('"' + from + '" 기록을 모두 "' + to + '"(으)로 합칠까요?\n다음부터 "' + from + '"(이)라고 적어도 "' + to + '"(으)로 기록돼요.')) {
+        t.value = '';
+        return;
+      }
+      mergeInto(from, to);
+      var nameEl = document.getElementById('name');
+      if (nameEl.value.trim() === from) nameEl.value = to;
+      render();
+    }
+  });
 
   var calMonth = todayStr().slice(0, 7);   // 'YYYY-MM'
 
@@ -711,8 +991,8 @@
     return { from: '', to: '' };
   }
 
-  function drawChart(days) {
-    var pts = days.map(function (d) { return { date: d.date, v: fromKg(d.max) }; });
+  function drawChart(days, u) {
+    var pts = days.map(function (d) { return { date: d.date, v: conv(d.max, u) }; });
     // 폰 화면 폭에 맞춘 크기라 글씨가 작아지지 않음
     var W = 360, H = 200, P = 28;
     var vals = pts.map(function (p) { return p.v; });
@@ -732,7 +1012,7 @@
     }
     pts.forEach(function (p, i) {
       svg += '<circle cx="' + x(i) + '" cy="' + y(p.v) + '" r="4" style="fill:var(--accent)"><title>' +
-        p.date + ' ' + p.v + getUnit() + '</title></circle>';
+        p.date + ' ' + p.v + uL(u) + '</title></circle>';
       if (i % step === 0 || i === n - 1) {
         svg += '<text x="' + x(i) + '" y="' + (y(p.v) - 9) + '" text-anchor="middle" font-size="12" style="fill:var(--text)">' + p.v + '</text>' +
           '<text x="' + x(i) + '" y="' + (H - P + 16) + '" text-anchor="middle" font-size="11" style="fill:var(--sub)">' + p.date.slice(5) + '</text>';
@@ -762,9 +1042,12 @@
       return;
     }
 
-    var cur = sel.value;
-    sel.innerHTML = names.map(function (n) {
-      return '<option value="' + esc(n) + '">' + esc(n) + '</option>';
+    var cur = sel.value, over = loadObj(EXCAT_KEY);
+    var byCat = groupBy(names, function (n) { return catOf(n, over); });
+    sel.innerHTML = CATS.filter(function (c) { return byCat[c]; }).map(function (c) {
+      return '<optgroup label="' + c + '">' + byCat[c].map(function (n) {
+        return '<option value="' + esc(n) + '">' + esc(n) + '</option>';
+      }).join('') + '</optgroup>';
     }).join('');
     sel.value = names.indexOf(cur) >= 0 ? cur : names[0];
 
@@ -789,26 +1072,28 @@
       };
     });
 
-    box.innerHTML = drawChart(days);
+    // 이 종목을 마지막에 적은 단위로 보여 줌
+    var u = rows[rows.length - 1].unit || 'kg';
+    box.innerHTML = drawChart(days, u);
 
     var best = days.reduce(function (a, b) { return b.max > a.max ? b : a; });
-    var diff = fromKg(days[days.length - 1].max - days[0].max);
+    var diff = Math.round((conv(days[days.length - 1].max, u) - conv(days[0].max, u)) * 10) / 10;
     var totalVol = days.reduce(function (s, d) { return s + d.vol; }, 0);
     var totalSets = days.reduce(function (s, d) { return s + d.sets; }, 0);
 
     var html = '<div class="stat-grid">' +
-      stat('최고 무게', fromKg(best.max) + getUnit(), best.date) +
-      stat('처음 대비', (diff > 0 ? '+' : '') + diff + getUnit(),
+      stat('최고 무게', conv(best.max, u) + uL(u), best.date) +
+      stat('처음 대비', (diff > 0 ? '+' : '') + diff + uL(u),
         days[0].date.slice(5) + ' → ' + days[days.length - 1].date.slice(5),
         diff > 0 ? 'up' : diff < 0 ? 'down' : '') +
-      stat('총 볼륨', volText(totalVol), totalSets + '세트') +
+      stat('총 볼륨', volText(totalVol, u), totalSets + '세트') +
       stat('운동한 날', days.length + '일', '') +
     '</div>';
 
     html += '<table><thead><tr><th>날짜</th><th>최고 무게</th><th>세트</th><th>볼륨</th></tr></thead><tbody>';
     days.slice().reverse().forEach(function (d) {
-      html += '<tr><td>' + esc(d.date) + '</td><td>' + fromKg(d.max) + getUnit() + '</td><td>' +
-        d.sets + '</td><td>' + volText(d.vol) + '</td></tr>';
+      html += '<tr><td>' + esc(d.date) + '</td><td>' + conv(d.max, u) + uL(u) + '</td><td>' +
+        d.sets + '</td><td>' + volText(d.vol, u) + '</td></tr>';
     });
     html += '</tbody></table>';
     stats.innerHTML = html;
@@ -828,6 +1113,11 @@
       return '<span class="tag">' + esc(p) + '<button class="tag-x" data-i="' + i + '" aria-label="' + esc(p) + ' 빼기">×</button></span>';
     }).join('');
     document.getElementById('part').placeholder = partSel.length ? '' : '예: Pull (여러 개 넣을 수 있어요)';
+    // 마지막에 고른 부위에 맞는 종목 탭을 열어 둠
+    for (var i = partSel.length - 1; i >= 0; i--) {
+      if (PART_CAT[partSel[i]]) { catSel = PART_CAT[partSel[i]]; break; }
+    }
+    renderNames();
   }
   function addPart(p) {
     p = p.trim();
@@ -863,37 +1153,105 @@
     });
     return out;
   }
+  // 종목 버튼은 탭(최근 / 부위) 하나만 보여 줌. 내 종목은 진하게, 안 해 본 기본 종목은 점선으로
   function renderNames() {
-    var mine = myNames();
-    // ponytail: 버튼은 최근 15개만. 종목이 아주 많아지면 부위별로 나누는 걸 고려
-    document.getElementById('nameChips').innerHTML = mine.slice(0, 15).map(function (n) {
-      return '<button class="chip" data-name="' + esc(n) + '">' + esc(n) + '</button>';
+    var mine = myNames(), over = loadObj(EXCAT_KEY);
+    var cur = canon(document.getElementById('name').value);
+    document.getElementById('catTabs').innerHTML = ['최근'].concat(CATS).map(function (t) {
+      return '<button type="button" data-cat="' + t + '"' + (t === catSel ? ' class="on"' : '') + '>' + t + '</button>';
     }).join('');
-    document.getElementById('nameList').innerHTML = mine.concat(DEFAULT_NAMES.filter(function (n) {
+    var chips;
+    if (catSel === '최근') {
+      chips = mine.slice(0, 8).map(function (n) { return [n, false]; });
+    } else {
+      var used = mine.filter(function (n) { return catOf(n, over) === catSel; });
+      var sug = CATALOG.map(function (c) { return c[0]; }).filter(function (n) {
+        return catOf(n, over) === catSel && mine.indexOf(n) < 0 && canon(n) === n;
+      });
+      // 내 종목이 있으면 기본 종목은 접어 둠 (버튼이 너무 많아지지 않게)
+      var hideSug = used.length && !showSug && sug.length;
+      chips = used.map(function (n) { return [n, false]; }).concat(hideSug ? [] : sug.map(function (n) { return [n, true]; }));
+    }
+    document.getElementById('nameChips').innerHTML = (chips.length ? chips.map(function (c) {
+      return '<button type="button" class="chip' + (c[1] ? ' sug' : '') + (c[0] === cur ? ' on' : '') + '" data-name="' + esc(c[0]) + '">' + esc(c[0]) + '</button>';
+    }).join('') : '<span class="hint" style="margin:0">' + (catSel === '최근' ? '세트를 적으면 최근 종목이 여기 쌓여요. 위 부위 탭에서 골라 보세요.' : '아직 없어요. 위 칸에 직접 적어 주세요.') + '</span>') +
+      (hideSug ? '<button type="button" class="chip sug" data-more="1">+ 기본 종목 ' + sug.length + '개</button>' : '');
+    var catalogNames = CATALOG.map(function (c) { return c[0]; });
+    document.getElementById('nameList').innerHTML = mine.concat(catalogNames.filter(function (n) {
       return mine.indexOf(n) < 0;
     })).map(function (n) { return '<option value="' + esc(n) + '">'; }).join('');
   }
-  document.getElementById('nameChips').addEventListener('click', function (ev) {
-    var n = ev.target.getAttribute('data-name');
-    if (n) { document.getElementById('name').value = n; renderSetInfo(); }
+  document.getElementById('catTabs').addEventListener('click', function (ev) {
+    var t = ev.target.getAttribute('data-cat');
+    if (t) { catSel = t; showSug = false; renderNames(); }
   });
 
-  // 그날 같은 종목을 연달아 몇 세트 했는지 (동일 세트는 세지 않음)
-  function doneSets(date, name) {
+  function lastOf(name) {
+    var es = loadEntries();
+    for (var i = es.length - 1; i >= 0; i--) if (es[i].name === name) return es[i];
+    return null;
+  }
+  // 종목을 고르면 그 종목을 지난번에 한 무게·단위를 채움 (덤벨은 lbs, 바벨은 kg 처럼 따로 기억)
+  function pickName(n) {
+    document.getElementById('name').value = n;
+    var last = lastOf(n);
+    if (last) {
+      if (last.unit) setUnit(last.unit);
+      document.getElementById('weight').value = hasW(last) ? wVal(last) : '';
+    }
+    renderNames();
+    renderSetInfo();
+  }
+  document.getElementById('nameChips').addEventListener('click', function (ev) {
+    if (ev.target.getAttribute('data-more')) { showSug = true; renderNames(); return; }
+    var n = ev.target.getAttribute('data-name');
+    if (n) pickName(n);
+  });
+  // 직접 적고 칸을 벗어나면 합쳐질 이름으로 바꿔 보여 줌
+  document.getElementById('name').addEventListener('change', function (ev) {
+    var v = ev.target.value.trim();
+    if (v) pickName(canon(v));
+  });
+
+  // 그날 마지막에 연달아 한 이 종목 세트들
+  function currentRun(date, name) {
     var day = loadEntries().filter(function (e) { return e.date === date; });
-    var n = 0;
-    for (var i = day.length - 1; i >= 0 && day[i].name === name; i--) if (!day[i].drop) n++;
-    return n;
+    var out = [];
+    for (var i = day.length - 1; i >= 0 && day[i].name === name; i--) out.unshift(day[i]);
+    return out;
+  }
+  // 연달아 몇 세트 했는지 (동일 세트는 세지 않음)
+  function doneSets(date, name) {
+    return currentRun(date, name).filter(function (e) { return !e.drop; }).length;
   }
   function renderSetInfo() {
-    var name = document.getElementById('name').value.trim();
-    var el = document.getElementById('setInfo');
-    if (!name) { el.textContent = '운동 종목을 고르면 지금 몇 번째 세트인지 여기 보여요.'; return; }
-    var n = doneSets(document.getElementById('date').value, name);
-    el.innerHTML = esc(name) + ' <b>' + (n + 1) + '번째 세트</b> 차례' + (n ? ' · 지금까지 ' + n + '세트 완료' : '');
+    var typed = document.getElementById('name').value.trim();
+    var el = document.getElementById('setInfo'), box = document.getElementById('curSets');
+    if (!typed) {
+      el.textContent = '운동 종목을 고르면 지금 몇 번째 세트인지 여기 보여요.';
+      box.innerHTML = '';
+      return;
+    }
+    var name = canon(typed);
+    var run = currentRun(document.getElementById('date').value, name);
+    var n = run.filter(function (e) { return !e.drop; }).length;
+    el.innerHTML = esc(name) + ' <b>' + (n + 1) + '번째 세트</b> 차례' + (n ? ' · 지금까지 ' + n + '세트 완료' : '') +
+      (name !== typed ? '<br><small>"' + esc(typed) + '" → "' + esc(name) + '"(으)로 기록돼요</small>' : '');
+    box.innerHTML = setRows(run, true);
   }
   document.getElementById('name').addEventListener('input', renderSetInfo);
   document.getElementById('date').addEventListener('change', renderSetInfo);
+
+  function renderUnitSeg() {
+    var u = getUnit();
+    document.querySelectorAll('#unitSeg button').forEach(function (b) {
+      b.classList.toggle('on', b.getAttribute('data-u') === u);
+    });
+  }
+  document.getElementById('unitSeg').addEventListener('click', function (ev) {
+    var u = ev.target.getAttribute('data-u');
+    if (u) setUnit(u);
+  });
 
   document.getElementById('rest').innerHTML = '<option value="">선택</option>' + RESTS.map(function (v) {
     return '<option value="' + v + '">' + restText(v) + '</option>';
@@ -907,8 +1265,9 @@
     var date = document.getElementById('date').value;
     flushPartInput();
     var part = partSel.join(', ') || '기타';
-    var name = document.getElementById('name').value.trim();
+    var name = canon(document.getElementById('name').value);
     var wRaw = document.getElementById('weight').value;
+    var u = getUnit();
     var reps = document.getElementById('reps').value;
     var memo = document.getElementById('memo').value.trim();
 
@@ -923,7 +1282,9 @@
       time: document.getElementById('time').value,
       part: part,
       name: name,
-      weight: wRaw === '' ? '' : toKg(Number(wRaw)),
+      weight: wRaw === '' ? '' : toKg(Number(wRaw), u),
+      wv: wRaw === '' ? '' : Number(wRaw),
+      unit: u,
       reps: reps,
       memo: memo,
       rest: drop ? '' : document.getElementById('restNone').checked ? 'none' : document.getElementById('rest').value
@@ -933,13 +1294,15 @@
     saveEntries(entries);
 
     // 다음 세트를 바로 넣을 수 있게 횟수·메모만 비움 (무게·쉬는 시간은 그대로)
+    document.getElementById('name').value = name;
     document.getElementById('reps').value = '';
     document.getElementById('memo').value = '';
     document.getElementById('reps').focus();
     render();
   }
 
-  document.getElementById('list').addEventListener('click', function (ev) {
+  // 아래 목록과 입력칸 위 세트 목록이 같이 씀
+  function onSetClick(ev) {
     var b = ev.target.closest('button[data-act]');
     if (!b) return;
     var act = b.getAttribute('data-act');
@@ -956,18 +1319,21 @@
       render();
     } else if (act === 'save') {
       var id = b.getAttribute('data-id');
-      var wRaw = document.getElementById('ew-' + id).value;
-      var reps = document.getElementById('er-' + id).value;
-      var memo = document.getElementById('em-' + id).value.trim();
-      var part = document.getElementById('ep-' + id).value.trim();
-      var name = document.getElementById('en-' + id).value.trim();
-      var rest = document.getElementById('es-' + id).value;
+      // 같은 세트가 위·아래 두 곳에 열려 있을 수 있어서, 누른 저장 버튼이 있는 줄에서 값을 읽음
+      var row = b.closest('.sub-row');
+      var f = function (k) { var el = row.querySelector('[data-f="' + k + '"]'); return el ? el.value : null; };
+      var wRaw = f('w'), wu = f('u'), part = f('part'), name = f('name'), rest = f('rest');
       saveEntries(loadEntries().map(function (e) {
         if (e.id !== id) return e;
         var n = {};
         for (var k in e) n[k] = e[k];
-        n.part = part; n.name = name || e.name; n.weight = wRaw === '' ? '' : toKg(Number(wRaw));
-        n.reps = reps; n.memo = memo; n.rest = rest;
+        if (part !== null) n.part = part.trim();
+        if (name !== null && name.trim()) n.name = canon(name);
+        n.unit = wu;
+        n.wv = wRaw === '' ? '' : Number(wRaw);
+        n.weight = wRaw === '' ? '' : toKg(Number(wRaw), wu);
+        n.reps = f('r'); n.memo = f('memo').trim();
+        if (rest !== null) n.rest = rest;
         return n;
       }));
       editId = null;
@@ -996,7 +1362,9 @@
       saveCardio(loadCardio().filter(function (c) { return c.id !== cid; }));
       render();
     }
-  });
+  }
+  document.getElementById('list').addEventListener('click', onSetClick);
+  document.getElementById('curSets').addEventListener('click', onSetClick);
 
   document.getElementById('cAddBtn').addEventListener('click', function () {
     var c = {
@@ -1039,11 +1407,6 @@
     if (t) document.getElementById('cType').value = t;
   });
 
-  document.getElementById('unit').addEventListener('change', function (ev) {
-    try { localStorage.setItem(UNIT_KEY, ev.target.value); } catch (e) {}
-    render();
-  });
-
   document.getElementById('calPrev').addEventListener('click', function () { moveMonth(-1); });
   document.getElementById('calNext').addEventListener('click', function () { moveMonth(1); });
   document.getElementById('cal').addEventListener('click', function (ev) {
@@ -1077,7 +1440,8 @@
   });
 
   document.getElementById('exportBtn').addEventListener('click', function () {
-    var data = { entries: loadEntries(), big3: loadBig3(), cardio: loadCardio(), inbody: loadIb() };
+    var data = { entries: loadEntries(), big3: loadBig3(), cardio: loadCardio(), inbody: loadIb(),
+      alias: loadObj(ALIAS_KEY), excat: loadObj(EXCAT_KEY) };
     var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -1117,6 +1481,12 @@
           saveIb(ib);
           renderIb();
         }
+        [[ALIAS_KEY, data.alias], [EXCAT_KEY, data.excat]].forEach(function (p) {
+          if (!p[1] || typeof p[1] !== 'object') return;
+          var o = loadObj(p[0]);
+          for (var k in p[1]) if (!(k in o)) o[k] = p[1][k];
+          saveObj(p[0], o);
+        });
         var current = loadEntries();
         var ids = {};
         current.forEach(function (e) { ids[e.id] = true; });
@@ -1124,6 +1494,7 @@
           if (e && e.id && !ids[e.id]) current.push(e);
         });
         saveEntries(current);
+        migrate();
         render();
         alert('백업을 불러왔습니다.');
       } catch (e) {
@@ -1214,13 +1585,16 @@
   document.getElementById('time').value = nowTime();
   document.getElementById('cDate').value = todayStr();
   document.getElementById('cTime').value = nowTime();
+  migrate();
+  renderUnitSeg();
   // 오늘 이미 적은 기록이 있으면 마지막 부위·종목을 채워 둠 (다른 종목이면 직접 바꾸면 됨)
   var lastE = loadEntries().slice(-1)[0];
   if (lastE && lastE.date === todayStr()) {
-    partSel = lastE.part === '기타' ? [] : lastE.part.split(', ');
+    partSel = !lastE.part || lastE.part === '기타' ? [] : lastE.part.split(', ');
     renderPartTags();
     document.getElementById('name').value = lastE.name;
-    document.getElementById('weight').value = hasW(lastE) ? fromKg(Number(lastE.weight)) : '';
+    document.getElementById('weight').value = hasW(lastE) ? wVal(lastE) : '';
+    if (lastE.unit) setUnit(lastE.unit);
     if (lastE.rest === 'none') { document.getElementById('restNone').checked = true; document.getElementById('rest').disabled = true; }
     else if (lastE.rest) document.getElementById('rest').value = lastE.rest;
   }
