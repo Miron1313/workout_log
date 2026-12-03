@@ -26,3 +26,11 @@ self.addEventListener('fetch', function (e) {
     })
   );
 });
+
+// 휴식 끝 알림을 누르면 앱으로 돌아감
+self.addEventListener('notificationclick', function (e) {
+  e.notification.close();
+  e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (cs) {
+    return cs.length ? cs[0].focus() : clients.openWindow('./');
+  }));
+});

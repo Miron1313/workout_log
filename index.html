@@ -180,6 +180,16 @@
   .orig { display: block; font-size: 12px; color: var(--sub); margin-top: 2px; }
   summary { cursor: pointer; }
   summary h2 { display: inline; }
+  /* 휴식 타이머: 화면 아래에 늘 떠 있음 */
+  .timer { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: flex; align-items: center; gap: 6px;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--accent); color: #fff;
+    box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.2); }
+  .timer[hidden] { display: none; }
+  .timer.done { background: var(--up); }
+  .t-left { flex: 1 1 auto; min-width: 0; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .t-left b { font-size: 24px; margin-left: 8px; font-variant-numeric: tabular-nums; }
+  .timer button { flex: 0 0 auto; background: rgba(255, 255, 255, 0.22); color: #fff; padding: 7px 9px; font-size: 13px; }
+  body.has-timer { padding-bottom: 84px; }
   .big3 { display: grid; grid-template-columns: 20px 1fr 1fr 52px 64px; gap: 6px 8px; align-items: center; }
   /* 제목·입력·결과를 모두 칸 가운데에 맞춰 세로줄이 똑바로 보이게 */
   .big3 label, .big3 input, .b3-est { margin: 0; text-align: center; }
@@ -287,7 +297,8 @@
       · <b>동일 세트 추가</b> = 쉬지 않고 바로 이어 한 백오프·드랍 세트(세트 번호가 늘지 않아요).<br>
       · 방금 한 세트들은 무게 칸 바로 위에 보여서, 잘못 적었으면 거기서 바로 <b>수정</b>·<b>삭제</b>할 수 있어요.<br>
       · 종목은 부위 탭을 눌러 고르세요. 줄임말·띄어쓰기가 달라도 같은 종목이면 한 이름으로 합쳐 기록돼요 (예: 덤숄프 → 덤벨 숄더 프레스).<br>
-      · 종목을 고르면 그 종목을 지난번에 한 무게와 단위(kg/lbs)가 채워져요.</p>
+      · 종목을 고르면 그 종목을 지난번에 한 무게와 단위(kg/lbs)가 채워져요.<br>
+      · 쉬는 시간을 고르고 <b>세트 추가</b>를 누르면 화면 아래에 휴식 타이머가 바로 시작돼요. 타이머 도는 동안은 화면이 저절로 꺼지지 않아요.</p>
   </div>
 
   <div class="card">
@@ -401,6 +412,13 @@
   </div>
 
   <div id="list"></div>
+</div>
+
+<div class="timer" id="timer" hidden>
+  <span class="t-left" id="tText"></span>
+  <button type="button" data-t="-30">−30초</button>
+  <button type="button" data-t="30">+30초</button>
+  <button type="button" data-t="close" aria-label="타이머 끄기">✕</button>
 </div>
 
 <datalist id="partList"></datalist>
@@ -1299,6 +1317,134 @@
     document.getElementById('memo').value = '';
     document.getElementById('reps').focus();
     render();
+    // 쉬는 시간을 골랐으면 바로 휴식 타이머 시작 (동일 세트는 쉬지 않으니 제외)
+    if (!drop && Number(e.rest) > 0) startTimer(Number(e.rest), name);
+  }
+
+  // ===== 휴식 타이머 =====
+  // 끝나는 시각을 저장해 두고 남은 시간을 매번 계산 → 앱을 닫았다 열어도, 화면이 꺼졌다 켜져도 맞음
+  var TIMER_KEY = 'workout_timer';
+  var timerTick = null, wakeLock = null, audioCtx = null;
+  function loadTimer() {
+    try { return JSON.parse(localStorage.getItem(TIMER_KEY)); } catch (e) { return null; }
+  }
+  function saveTimer(t) {
+    try { if (t) localStorage.setItem(TIMER_KEY, JSON.stringify(t)); else localStorage.removeItem(TIMER_KEY); } catch (e) {}
+  }
+  function mmss(s) {
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  }
+  function startTimer(sec, label) {
+    unlockAudio();   // 소리·알림 허락은 버튼을 누른 순간에만 받을 수 있어서 여기서 미리
+    askNotify();
+    saveTimer({ end: Date.now() + sec * 1000, label: label, fired: false });
+    keepAwake(true);
+    runTimer();
+  }
+  function runTimer() {
+    clearInterval(timerTick);
+    var el = document.getElementById('timer');
+    var t = loadTimer();
+    if (!t) {
+      el.hidden = true;
+      document.body.classList.remove('has-timer');
+      keepAwake(false);
+      return;
+    }
+    el.hidden = false;
+    document.body.classList.add('has-timer');
+    var paint = function () {
+      var left = Math.ceil((t.end - Date.now()) / 1000);
+      if (left > 0) {
+        el.classList.remove('done');
+        document.getElementById('tText').innerHTML = esc(t.label) + ' 휴식<b>' + mmss(left) + '</b>';
+        return;
+      }
+      el.classList.add('done');
+      document.getElementById('tText').innerHTML = '휴식 끝! 다음 세트 💪';
+      if (!t.fired) {
+        t.fired = true;
+        saveTimer(t);
+        keepAwake(false);
+        if (Date.now() - t.end < 60000) ring(t);   // 한참 지나서 열었으면 울리지 않음
+      }
+      if (Date.now() - t.end > 60000) { saveTimer(null); runTimer(); }   // 끝나고 1분 뒤 자동으로 닫힘
+    };
+    paint();
+    timerTick = setInterval(paint, 250);
+  }
+  document.getElementById('timer').addEventListener('click', function (ev) {
+    var a = ev.target.getAttribute('data-t');
+    var t = loadTimer();
+    if (!a || !t) return;
+    if (a === 'close') {
+      saveTimer(null);
+    } else {
+      t.end = Math.max(t.end, Date.now()) + Number(a) * 1000;
+      t.fired = false;
+      saveTimer(t);
+      if (t.end > Date.now()) keepAwake(true);
+    }
+    runTimer();
+  });
+  // 다른 앱에 갔다 오면 화면 켜 두기를 다시 걸고 남은 시간을 다시 그림
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState !== 'visible') return;
+    var t = loadTimer();
+    if (t && t.end > Date.now()) keepAwake(true);
+    runTimer();
+  });
+
+  // 쉬는 동안 화면이 저절로 꺼지지 않게 (지원하는 폰만)
+  function keepAwake(on) {
+    if (!('wakeLock' in navigator)) return;
+    if (on && !wakeLock) {
+      navigator.wakeLock.request('screen').then(function (l) {
+        wakeLock = l;
+        l.addEventListener('release', function () { wakeLock = null; });
+      }).catch(function () {});
+    } else if (!on && wakeLock) {
+      wakeLock.release().catch(function () {});
+      wakeLock = null;
+    }
+  }
+
+  function unlockAudio() {
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state !== 'running') audioCtx.resume();
+    } catch (e) {}
+  }
+  function beep() {
+    if (!audioCtx) return;
+    try {
+      if (audioCtx.state !== 'running') audioCtx.resume();
+      [0, 0.35, 0.7].forEach(function (d) {
+        var o = audioCtx.createOscillator(), g = audioCtx.createGain(), s = audioCtx.currentTime + d;
+        o.frequency.value = 880;
+        o.connect(g);
+        g.connect(audioCtx.destination);
+        g.gain.setValueAtTime(0.0001, s);
+        g.gain.exponentialRampToValueAtTime(0.5, s + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, s + 0.25);
+        o.start(s);
+        o.stop(s + 0.3);
+      });
+    } catch (e) {}
+  }
+  function askNotify() {
+    if (!('Notification' in window) || Notification.permission !== 'default') return;
+    try { Notification.requestPermission(); } catch (e) {}
+  }
+  function ring(t) {
+    try { if (navigator.vibrate) navigator.vibrate([400, 200, 400, 200, 400]); } catch (e) {}
+    beep();
+    // 앱이 화면에 없을 때만 알림 (화면에 있으면 소리·진동·초록 막대로 충분)
+    if (document.visibilityState === 'visible' || !('Notification' in window) ||
+      Notification.permission !== 'granted' || !navigator.serviceWorker) return;
+    navigator.serviceWorker.ready.then(function (r) {
+      return r.showNotification('휴식 끝!', { body: t.label + ' 다음 세트 할 시간이에요.', tag: 'rest', renotify: true, vibrate: [400, 200, 400] });
+    }).catch(function () {});
   }
 
   // 아래 목록과 입력칸 위 세트 목록이 같이 씀
@@ -1599,6 +1745,7 @@
     else if (lastE.rest) document.getElementById('rest').value = lastE.rest;
   }
   render();
+  runTimer();
 
   // 오프라인에서도 열리도록 (파일로 직접 열면 동작하지 않으며 무시됨)
   if ('serviceWorker' in navigator) {
