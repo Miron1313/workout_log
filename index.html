@@ -153,6 +153,14 @@
   }
   .cal-sum { text-align: center; margin-top: 10px; font-size: 15px; }
   .cal-sum b { color: var(--hit); font-size: 18px; }
+  /* 지난번 기록 (점진적 과부하 비교용) */
+  #prevInfo:empty { display: none; }
+  .prev { border-left: 3px solid var(--accent); background: var(--bg); border-radius: 6px; padding: 8px 10px; margin-bottom: 8px; font-size: 14px; }
+  .prev-head { font-size: 13px; color: var(--sub); margin-bottom: 4px; }
+  .prev-head b { color: var(--text); }
+  .prev ol { list-style: none; margin: 0; padding: 0; }
+  .prev li { padding: 2px 0; }
+  .prev .idx { display: inline-block; min-width: 48px; color: var(--sub); font-size: 12px; }
   .setinfo { background: var(--chip); color: var(--accent); border-radius: 8px; padding: 8px 10px; font-size: 14px; margin-bottom: 8px; }
   .btns { display: flex; gap: 8px; flex-wrap: wrap; }
   #ibList table { margin-top: 12px; }
@@ -255,6 +263,7 @@
     </div>
     <div class="cat-tabs" id="catTabs"></div>
     <div class="chips" id="nameChips"></div>
+    <div id="prevInfo"></div>
     <div class="cur-sets" id="curSets"></div>
     <div class="setinfo" id="setInfo"></div>
     <div class="row">
@@ -287,7 +296,7 @@
       · <b>동일 세트 추가</b> = 쉬지 않고 바로 이어 한 백오프·드랍 세트(세트 번호가 늘지 않아요).<br>
       · 방금 한 세트들은 무게 칸 바로 위에 보여서, 잘못 적었으면 거기서 바로 <b>수정</b>·<b>삭제</b>할 수 있어요.<br>
       · 종목은 부위 탭을 눌러 고르세요. 줄임말·띄어쓰기가 달라도 같은 종목이면 한 이름으로 합쳐 기록돼요 (예: 덤숄프 → 덤벨 숄더 프레스).<br>
-      · 종목을 고르면 그 종목을 지난번에 한 무게와 단위(kg/lbs)가 채워져요.</p>
+      · 종목을 고르면 그 종목을 지난번에 한 무게와 단위(kg/lbs)가 채워지고, 지난번 세트별 무게·횟수·메모가 바로 보여요. 지난번보다 무게나 횟수를 조금씩 올려 보세요.</p>
   </div>
 
   <div class="card">
@@ -1224,16 +1233,38 @@
   function doneSets(date, name) {
     return currentRun(date, name).filter(function (e) { return !e.drop; }).length;
   }
+  // 이 종목을 마지막으로 한 날(고른 날짜보다 전)의 세트들: 무게 × 횟수, 메모까지
+  function prevHtml(date, name) {
+    var es = loadEntries().filter(function (e) { return e.name === name && e.date < date; });
+    if (!es.length) return '<div class="prev"><div class="prev-head"><b>처음 하는 종목</b>이에요. 오늘 기록이 다음번 기준이 돼요.</div></div>';
+    var last = es.reduce(function (m, e) { return e.date > m ? e.date : m; }, '');
+    var sets = es.filter(function (e) { return e.date === last; });
+    var days = Math.round((new Date(date) - new Date(last)) / 86400000);
+    var u = sets[sets.length - 1].unit || 'kg', no = 0, vol = 0;
+    var items = sets.map(function (e) {
+      if (!e.drop) no++;
+      vol += (Number(e.weight) || 0) * (Number(e.reps) || 0);
+      return '<li><span class="idx">' + (e.drop ? '└ 동일' : no + '세트') + '</span><b>' + esc(wText(e)) + '</b> × ' + esc(rText(e)) +
+        (e.memo ? '<span class="memo">' + esc(e.memo) + '</span>' : '') + '</li>';
+    }).join('');
+    return '<div class="prev"><div class="prev-head"><b>지난번</b> · ' + esc(last.slice(5)) + ' (' + (days === 1 ? '어제' : days + '일 전') + ') · ' +
+      no + '세트' + (vol > 0 ? ' · 볼륨 ' + volText(vol, u) : '') + '</div><ol>' + items + '</ol></div>';
+  }
+
   function renderSetInfo() {
     var typed = document.getElementById('name').value.trim();
     var el = document.getElementById('setInfo'), box = document.getElementById('curSets');
+    var prev = document.getElementById('prevInfo');
     if (!typed) {
       el.textContent = '운동 종목을 고르면 지금 몇 번째 세트인지 여기 보여요.';
       box.innerHTML = '';
+      prev.innerHTML = '';
       return;
     }
     var name = canon(typed);
-    var run = currentRun(document.getElementById('date').value, name);
+    var date = document.getElementById('date').value;
+    prev.innerHTML = prevHtml(date, name);
+    var run = currentRun(date, name);
     var n = run.filter(function (e) { return !e.drop; }).length;
     el.innerHTML = esc(name) + ' <b>' + (n + 1) + '번째 세트</b> 차례' + (n ? ' · 지금까지 ' + n + '세트 완료' : '') +
       (name !== typed ? '<br><small>"' + esc(typed) + '" → "' + esc(name) + '"(으)로 기록돼요</small>' : '');
